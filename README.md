@@ -1,0 +1,66 @@
+# AI Invoice & Receipt Reader
+
+Upload a PDF invoice or a photo of a receipt. Claude reads it and returns the vendor, invoice number, dates, currency, every line item, subtotal, discount, tax and total. The page shows it as an editable table, checks the maths, keeps a history and exports to CSV for a spreadsheet or accounting software.
+
+Part of Tajé Thomas's AI portfolio. Powered by Claude.
+
+**Live demo:** https://taje-invoice-reader.vercel.app  
+**Portfolio pillar:** AI & Software Systems  
+**More of my work:** [all projects](https://github.com/tret234/Taje_P_A_Thomas_AI_Systems_Portfolio)
+
+![Screenshot](docs/screenshot.jpg)
+
+## How it works
+
+- The file goes straight to Claude: PDFs as a document, photos as an image. There is no separate OCR step, so it copes with photos, stamps and odd layouts.
+- Claude answers with structured output (a JSON schema), so every document comes back in the same shape.
+- The server double-checks the arithmetic: each line's quantity times unit price, the line items against the subtotal, and subtotal minus discount plus tax against the total. Anything that doesn't add up is flagged so a person looks at it.
+- Corrections made in the table are saved and the checks run again.
+- Two fictional sample PDFs (a hardware store receipt and a coffee supplier invoice) let visitors try it without their own documents.
+- Files are not kept. Only the extracted data is saved, in Postgres (Neon).
+
+## Limits
+
+- PDFs and photos (JPG, PNG, WebP, GIF) up to 4 MB, the most Vercel accepts in one request. iPhone HEIC photos need converting first.
+- CSV cells that start with `=`, `+`, `-` or `@` get a leading apostrophe so spreadsheets don't run them as formulas.
+
+## Run it locally
+
+```bash
+npm install
+cp .env.example .env   # then add your ANTHROPIC_API_KEY
+export $(grep -v '^#' .env | xargs)   # or set the variables another way
+npm start
+```
+
+Open http://localhost:3008
+
+## Settings
+
+See `.env.example`. `ANTHROPIC_API_KEY` and `DATABASE_URL` are required.
+
+## API
+
+- `GET /api/meta`
+- `POST /api/extract` (multipart form, field `file`)
+- `POST /api/extract-sample` {id}
+- `GET /api/samples/:id.pdf`
+- `GET /api/documents`, `GET /api/documents/:id`, `PUT /api/documents/:id` {data}, `DELETE /api/documents/:id`
+- `GET /api/documents.csv` (one row per document), `GET /api/documents.csv?view=items` (one row per line item), `GET /api/documents/:id.csv`
+- `GET /health`
+
+## Deploy
+
+Import this repository into Vercel as a new project and leave **Root Directory** empty. Add `ANTHROPIC_API_KEY` (your Claude key) and `DATABASE_URL` (a Neon pooled connection string), then deploy. The app creates its own tables on the first visit. Optional: `CLAUDE_MODEL`, `RATE_LIMIT_MAX` and `RATE_LIMIT_WINDOW_MIN`.
+
+## Rebuild or extend it with Claude Code
+
+`CLAUDE_CODE_PROMPT.md` has the prompt that describes this app, ready to paste into Claude Code.
+
+## Built with
+
+| | |
+|---|---|
+| **Languages** | JavaScript, HTML, CSS, SQL |
+| **Tools** | Node.js 24, Express 5, Anthropic SDK (Claude API), Neon Postgres (pg), Vercel Functions, Multer uploads, Claude vision (image and PDF input), Claude structured outputs, CSV export |
+| **Architecture** | Upload a photo or PDF (Multer) → file type check → Claude reads the image or PDF → fields returned against a JSON schema → totals and line items checked in code → editable table, CSV export, Neon Postgres |

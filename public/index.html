@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI Invoice &amp; Receipt Reader · Tajé Thomas AI Portfolio</title>
+  <meta name="theme-color" content="#0a0e1c" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
+  <link rel="stylesheet" href="base.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="hero">
+    <nav class="nav">
+      <a class="brand" href="/"><span class="mark">T</span><span>Tajé Thomas <b>AI Portfolio</b></span></a>
+      <div class="nav-right"><span class="live-pill"><i></i>Live demo</span><span class="by">Powered by Claude</span></div>
+    </nav>
+    <div class="hero-inner">
+      <div>
+        <span class="eyebrow">08 · Bookkeeping</span>
+        <h1>Invoice &amp; Receipt <span class="grad">Reader</span></h1>
+        <p class="lead">Drop in a PDF invoice or a photo of a receipt. Claude reads the vendor, dates, line items and totals, checks the maths, and hands you a clean table to export.</p>
+        <ul class="hero-points"><li>PDFs and photos</li><li>Line items</li><li>Maths checked</li><li>CSV export</li></ul>
+      </div>
+      <div class="hero-aside">
+        <a class="btn small ghost" href="/api/documents.csv" id="exportAll">⬇ All documents (CSV)</a>
+        <a class="btn small ghost" href="/api/documents.csv?view=items">⬇ All line items (CSV)</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="page grid">
+    <aside class="side">
+      <section class="card drop" id="drop" tabindex="0" role="button" aria-label="Upload a document">
+        <input type="file" id="file" accept="application/pdf,image/png,image/jpeg,image/webp,image/gif" hidden />
+        <div class="drop-icon">🧾</div>
+        <strong>Drop an invoice or receipt</strong>
+        <span class="muted small">PDF or photo (JPG, PNG, WebP) up to 4 MB</span>
+        <button class="btn small" type="button" id="pick">Choose file</button>
+      </section>
+      <section class="card panel">
+        <h2 class="section-title">Try a sample</h2>
+        <div class="samples" id="samples"></div>
+      </section>
+      <section class="card panel">
+        <h2 class="section-title">Processed <span class="pill" id="docCount"></span></h2>
+        <ul class="docs" id="docs"><li class="skeleton" style="height:54px"></li><li class="skeleton" style="height:54px"></li></ul>
+      </section>
+    </aside>
+
+    <section class="card result" id="result">
+      <div class="empty-state big">
+        <div class="icon">✦</div>
+        <strong>Nothing read yet</strong>
+        <span>Upload a document or try a sample. The data shows up here as an editable table.</span>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer"><span><span class="mark sm">T</span>Built by <strong>Tajé Thomas</strong> · AI automation portfolio</span><span>Powered by Claude · All demo data is fictional</span></footer>
+  <script src="app.js"></script>
+</body>
+</html>
