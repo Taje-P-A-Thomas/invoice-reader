@@ -282,6 +282,7 @@ app.delete('/api/documents/:id', (req, res) => {
 });
 
 app.get('/health', (req, res) => res.json({ ok: true, app: APP_ID }));
+app.use(require('./lib/pages').notFound);
 app.use(errorHandler);
 
 // On Vercel the exported app is the function. Locally, `npm start` listens on PORT.

@@ -205,7 +205,7 @@ $('docs').addEventListener('click', async (e) => {
 (async () => {
   try {
     meta = await api('/api/meta');
-    $('samples').innerHTML = meta.samples.map((s) => `<div class="sample"><span>📄 ${esc(s.label)}</span><span><a href="/api/samples/${esc(s.id)}.pdf" target="_blank" rel="noopener">View</a> <button class="btn small" data-s="${esc(s.id)}">Read it</button></span></div>`).join('');
+    $('samples').innerHTML = meta.samples.map((s) => `<div class="sample"><span>📄 ${esc(s.label)}</span><span><a href="/api/samples/${esc(s.id)}.pdf" target="_blank" rel="noopener" aria-label="View ${esc(s.label)} as a PDF">View</a> <button class="btn small" data-s="${esc(s.id)}">Read it</button></span></div>`).join('');
     $('samples').addEventListener('click', (e) => { const id = e.target.dataset?.s; if (id) runSample(id); });
   } catch {}
   loadDocs();
