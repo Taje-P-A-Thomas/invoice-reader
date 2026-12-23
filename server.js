@@ -6,7 +6,9 @@ const express = require('express');
 const path = require('path');
 const crypto = require('crypto');
 const multer = require('multer');
-const { MODEL, structured, errorHandler } = require('./lib/claude');
+const { MODEL, structured, errorHandler, useDemo, aiStatus } = require('./lib/claude');
+const demo = require('./demo');
+useDemo(demo);
 const { createStore, dataMiddleware } = require('./lib/store');
 const { rateLimit } = require('./lib/ratelimit');
 const { report } = require('./lib/dashboard');
@@ -14,7 +16,7 @@ const { sample, SAMPLES } = require('./lib/samples');
 
 const APP_ID = 'invoice-reader';
 const PORT = process.env.PORT || 3008;
-const db = createStore('invoices', { documents: [] });
+const db = createStore('invoices', { documents: [], seeded: false });
 const MAX_FILE_MB = 4; // Vercel accepts request bodies up to 4.5 MB
 const MAX_IMAGE_MB = 5; // Claude's limit per image
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_FILE_MB * 1024 * 1024, files: 1 } });
@@ -205,7 +207,7 @@ const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '200kb' }));
 app.use(express.static(path.join(__dirname, 'public'))); // local only: on Vercel, public/ is served by the CDN
-app.get('/api/ai-status', (req, res) => res.json({ ai: Boolean(process.env.ANTHROPIC_API_KEY) }));
+app.get('/api/ai-status', (req, res) => res.json(aiStatus()));
 app.use(dataMiddleware());
 
 app.get('/api/meta', (req, res) => res.json({
@@ -243,6 +245,23 @@ app.post('/api/extract-sample', rateLimit(), async (req, res, next) => {
     next(err);
   }
 });
+
+// First visit: fill the empty "Processed" list with a few sample documents, once. Fixed ids keep
+// it safe when several instances seed at the same moment (the rows simply overwrite each other).
+function ensureSeed() {
+  if (db.data.seeded) return;
+  db.data.seeded = true;
+  if (db.data.documents.length) return;
+  const now = Date.now();
+  for (const s of demo.SEED_DOCS) {
+    const data = clean(s.data);
+    db.push('documents', {
+      id: s.id, fileName: s.fileName, fileType: s.fileType, bytes: s.bytes, seconds: s.seconds,
+      extractedAt: new Date(now - s.daysAgo * 86400000).toISOString(), data, checks: checks(data), sample: true,
+    }, 150);
+  }
+}
+app.use('/api/documents', (req, res, next) => { if (req.method === 'GET') ensureSeed(); next(); });
 
 const find = (id) => db.data.documents.find((d) => d.id === id);
 app.get('/api/documents', (req, res) => res.json({
