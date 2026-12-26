@@ -20,18 +20,21 @@
 .docs li:not(.skeleton):hover { border-color: color-mix(in srgb, var(--brand) 40%, var(--line)); }
 .docs li.active { border-color: var(--brand); background: var(--brand-soft); }
 .docs .row { display: flex; justify-content: space-between; gap: 8px; }
-.docs .v { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.docs .v { font-weight: 600; min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
+.docs .row strong { white-space: nowrap; flex: none; }
 
 .result { padding: 22px 24px; min-height: 520px; }
 .empty-state.big { margin-top: 110px; }
 .result-head { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
-.result-head h2 { margin: 2px 0 2px; font-size: 22px; }
+.result-head h2 { margin: 2px 0 2px; font-size: 22px; overflow-wrap: anywhere; }
+.result-head > div:first-child { min-width: 0; flex: 1 1 260px; }
 .total-box { text-align: right; }
 .total-box .lbl { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--ink-3); }
 .total-box b { display: block; font-size: 30px; letter-spacing: -.03em; color: var(--brand-2); font-variant-numeric: tabular-nums; }
 .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 18px 0; }
 @media (max-width: 700px) { .facts { grid-template-columns: repeat(2, 1fr); } }
-.fact { background: #f8f9fc; border: 1px solid var(--line-2); border-radius: 12px; padding: 9px 11px; }
+.fact.wide { grid-column: span 2; }
+.fact { min-width: 0; background: #f8f9fc; border: 1px solid var(--line-2); border-radius: 12px; padding: 9px 11px; }
 .fact label { display: block; font-size: 11.5px; font-weight: 600; color: var(--ink-3); text-transform: uppercase; letter-spacing: .05em; }
 .fact input, .fact select { width: 100%; border: 0; background: transparent; padding: 2px 0; font-weight: 600; outline: none; }
 .fact input:focus, .fact select:focus { box-shadow: 0 2px 0 var(--brand); border-radius: 0; }

@@ -54,6 +54,7 @@ async function handleFile(file) {
     const { document } = await api('/api/extract', { method: 'POST', body: fd });
     current = document;
     current.preview = { url: previewUrl, pdf: isPdf };
+    if (document.duplicate) toastSaved();
     render();
     loadDocs();
   } catch (e) {
@@ -62,6 +63,9 @@ async function handleFile(file) {
     setBusy(false);
   }
 }
+
+// Same file again: the server hands back the saved copy instead of adding a duplicate row.
+function toastSaved() { if (window.uiToast) window.uiToast('Already read: showing the saved copy, no duplicate added.'); }
 
 async function runSample(id) {
   if (busy) return;
@@ -72,6 +76,7 @@ async function runSample(id) {
     const { document } = await api('/api/extract-sample', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) });
     current = document;
     current.preview = { url: `/api/samples/${encodeURIComponent(id)}.pdf`, pdf: true };
+    if (document.duplicate) toastSaved();
     render();
     loadDocs();
   } catch (e) {
@@ -86,7 +91,7 @@ const TYPE = { invoice: 'Invoice', receipt: 'Receipt', bill: 'Bill', credit_note
 function render() {
   const d = current.data;
   const cur = d.currency;
-  const fact = (key, label, value, type = 'text') => `<div class="fact"><label for="f-${key}">${label}</label><input id="f-${key}" data-k="${key}" type="${type}" value="${esc(value)}" /></div>`;
+  const fact = (key, label, value, type = 'text', wide = false) => `<div class="fact${wide ? ' wide' : ''}"><label for="f-${key}">${label}</label><input id="f-${key}" data-k="${key}" type="${type}" value="${esc(value)}" title="${esc(value)}" /></div>`;
   const opts = (list, v) => list.map((x) => `<option value="${x}" ${x === v ? 'selected' : ''}>${esc(x.replace(/_/g, ' '))}</option>`).join('');
   const total = (key, label, cls = '') => `<span class="${cls}">${label}</span><input class="${cls}" data-t="${key}" inputmode="decimal" value="${d[key] ?? ''}" placeholder="-" />`;
   $('result').innerHTML = `
@@ -100,7 +105,7 @@ function render() {
         <span class="pill ${d.confidence === 'high' ? 'ok' : d.confidence === 'low' ? 'bad' : 'warn'}">${esc(d.confidence)} confidence</span></div>
     </div>
     <div class="facts">
-      ${fact('vendor.name', 'Vendor', d.vendor.name)}
+      ${fact('vendor.name', 'Vendor', d.vendor.name, 'text', true)}
       ${fact('document_number', 'Number', d.document_number)}
       ${fact('issue_date', 'Date', d.issue_date, 'date')}
       ${fact('due_date', 'Due', d.due_date, 'date')}
@@ -191,7 +196,7 @@ async function loadDocs() {
     const { documents } = await api('/api/documents');
     $('docCount').textContent = documents.length || '';
     $('docs').innerHTML = documents.map((d) => `<li data-id="${esc(d.id)}" class="${current?.id === d.id ? 'active' : ''}">
-      <div class="row"><span class="v">${esc(d.vendor || d.fileName)}</span><strong>${fmt(d.total)}</strong></div>
+      <div class="row"><span class="v" title="${esc(d.vendor || d.fileName)}">${esc(d.vendor || d.fileName)}</span><strong>${fmt(d.total)}</strong></div>
       <div class="row muted small"><span>${esc(TYPE[d.type] || 'Document')} · ${ago(d.extractedAt)}</span>${d.issues ? `<span class="pill bad">${d.issues} to check</span>` : '<span class="pill ok">✓</span>'}</div></li>`).join('')
       || '<li class="muted small" style="cursor:default;border:0">Nothing yet.</li>';
   } catch {}

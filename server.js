@@ -16,7 +16,8 @@ const { sample, SAMPLES } = require('./lib/samples');
 
 const APP_ID = 'invoice-reader';
 const PORT = process.env.PORT || 3008;
-const db = createStore('invoices', { documents: [], seeded: false });
+// Documents visitors read clear at midnight (Jamaica time); the sample documents stay.
+const db = createStore('invoices', { documents: [], seeded: false }, { daily: ['documents'] });
 const MAX_FILE_MB = 4; // Vercel accepts request bodies up to 4.5 MB
 const MAX_IMAGE_MB = 5; // Claude's limit per image
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_FILE_MB * 1024 * 1024, files: 1 } });
@@ -148,7 +149,23 @@ function checks(d) {
   return out;
 }
 
+// The same document never piles up twice in "Processed": an identical file returns the saved copy
+// (no second read, so no extra AI cost), and a different file of the same document (same vendor,
+// number, date and total, e.g. a re-scan) replaces the older row.
+const sameDoc = (a, b) => {
+  const key = (d) => [d.vendor?.name, d.document_number, d.issue_date, d.total].map((v) => String(v ?? '').trim().toLowerCase()).join('|');
+  return Boolean(a.vendor?.name) && key(a) === key(b);
+};
+function moveToTop(doc) {
+  const list = db.data.documents;
+  const i = list.indexOf(doc);
+  if (i > 0) { list.splice(i, 1); db.push('documents', doc, 150); }
+}
+
 async function extract(buffer, fileName) {
+  const hash = crypto.createHash('sha256').update(buffer).digest('hex');
+  const seen = db.data.documents.find((d) => d.hash === hash);
+  if (seen) { moveToTop(seen); return { ...seen, duplicate: true }; }
   const type = sniff(buffer);
   if (type === 'image/heic') { const e = new Error('iPhone HEIC photos aren\'t supported yet. Take a screenshot of it, or set the camera to "Most Compatible" (JPEG).'); e.status = 415; throw e; }
   if (!type) { const e = new Error('Upload a PDF, JPG, PNG, WebP or GIF.'); e.status = 415; throw e; }
@@ -171,8 +188,12 @@ async function extract(buffer, fileName) {
     extractedAt: new Date().toISOString(),
     seconds: Math.round((Date.now() - started) / 100) / 10,
     data: fields,
+    hash,
   };
   doc.checks = checks(fields);
+  const before = db.data.documents.length;
+  db.data.documents = db.data.documents.filter((d) => !sameDoc(d.data, fields) && !(d.sample && d.fileName === doc.fileName));
+  if (db.data.documents.length < before) doc.replaced = true;
   db.push('documents', doc, 150);
   report(APP_ID, 'document_extracted', { kind: fields.document_type, vendor: fields.vendor.name.slice(0, 60), total: fields.total, currency: fields.currency, items: fields.line_items.length });
   return doc;
@@ -246,30 +267,32 @@ app.post('/api/extract-sample', rateLimit(), async (req, res, next) => {
   }
 });
 
-// First visit: fill the empty "Processed" list with a few sample documents, once. Fixed ids keep
-// it safe when several instances seed at the same moment (the rows simply overwrite each other).
+// The "Processed" list always shows the sample documents (sample: true), so a first visit never lands
+// on an empty list. Fixed ids keep it safe when several instances add them at the same moment. A sample
+// that a visitor has read live (same file name) is not added twice. SAMPLE_DATA=0 turns this off.
 function ensureSeed() {
-  if (db.data.seeded) return;
-  db.data.seeded = true;
-  if (db.data.documents.length) return;
+  if (process.env.SAMPLE_DATA === '0') return;
   const now = Date.now();
   for (const s of demo.SEED_DOCS) {
+    if (db.data.documents.some((d) => d.id === s.id || d.fileName === s.fileName)) continue;
     const data = clean(s.data);
-    db.push('documents', {
+    db.data.documents.push({
       id: s.id, fileName: s.fileName, fileType: s.fileType, bytes: s.bytes, seconds: s.seconds,
       extractedAt: new Date(now - s.daysAgo * 86400000).toISOString(), data, checks: checks(data), sample: true,
-    }, 150);
+    });
   }
 }
 app.use('/api/documents', (req, res, next) => { if (req.method === 'GET') ensureSeed(); next(); });
 
 const find = (id) => db.data.documents.find((d) => d.id === id);
+// A sample a visitor removes stays hidden for 12 hours instead of coming straight back.
+const shown = (d) => !(d.hiddenUntil && Date.parse(d.hiddenUntil) > Date.now());
 app.get('/api/documents', (req, res) => res.json({
-  documents: db.data.documents.map(({ id, fileName, extractedAt, data, checks: c }) => ({
+  documents: db.data.documents.filter(shown).sort((a, b) => String(b.extractedAt).localeCompare(String(a.extractedAt))).map(({ id, fileName, extractedAt, data, checks: c }) => ({
     id, fileName, extractedAt, vendor: data.vendor.name, total: data.total, currency: data.currency, type: data.document_type, issues: c.filter((x) => !x.ok).length,
   })),
 }));
-app.get('/api/documents.csv', (req, res) => sendCsv(res, req.query.view === 'items' ? 'line-items.csv' : 'documents.csv', req.query.view === 'items' ? itemRows(db.data.documents) : summaryRows(db.data.documents)));
+app.get('/api/documents.csv', (req, res) => sendCsv(res, req.query.view === 'items' ? 'line-items.csv' : 'documents.csv', req.query.view === 'items' ? itemRows(db.data.documents.filter(shown)) : summaryRows(db.data.documents.filter(shown))));
 app.get('/api/documents/:id.csv', (req, res) => {
   const doc = find(req.params.id);
   if (!doc) return res.status(404).json({ error: 'Not found.' });
@@ -295,7 +318,9 @@ app.put('/api/documents/:id', (req, res) => {
 app.delete('/api/documents/:id', (req, res) => {
   const i = db.data.documents.findIndex((d) => d.id === req.params.id);
   if (i === -1) return res.status(404).json({ error: 'Not found.' });
-  db.data.documents.splice(i, 1);
+  const doc = db.data.documents[i];
+  if (doc.sample) doc.hiddenUntil = new Date(Date.now() + 12 * 3600e3).toISOString();
+  else db.data.documents.splice(i, 1);
   db.save();
   return res.json({ ok: true });
 });

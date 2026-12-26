@@ -18,6 +18,7 @@ Part of Tajé Thomas's AI portfolio. Powered by Claude.
 - Corrections made in the table are saved and the checks run again.
 - Two fictional sample PDFs (a hardware store receipt and a coffee supplier invoice) let visitors try it without their own documents.
 - Files are not kept. Only the extracted data is saved, in Postgres (Neon).
+- No duplicates: the same file again returns the saved copy (no second AI read), and a re-scan of the same document replaces the older row. Long vendor names wrap instead of being cut off. Visitors' documents clear at midnight; the samples stay.
 
 ## Limits
 
