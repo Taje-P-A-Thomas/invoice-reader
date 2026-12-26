@@ -1,5 +1,5 @@
 {
-  "name": "taje-invoice-reader",
+  "name": "invoice-reader",
   "version": "1.0.0",
   "private": true,
   "description": "AI invoice and receipt reader: upload a PDF or photo, Claude extracts vendor, dates, totals and line items into a table with CSV export",
