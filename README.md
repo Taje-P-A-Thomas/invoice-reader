@@ -1,5 +1,7 @@
 # AI Invoice & Receipt Reader
 
+![CI](https://github.com/Taje-P-A-Thomas/invoice-reader/actions/workflows/ci.yml/badge.svg)
+
 Upload a PDF invoice or a photo of a receipt. Claude reads it and returns the vendor, invoice number, dates, currency, every line item, subtotal, discount, tax and total. The page shows it as an editable table, checks the maths, keeps a history and exports to CSV for a spreadsheet or accounting software.
 
 Part of Tajé Thomas's AI portfolio. Powered by Claude.
@@ -75,3 +77,8 @@ Import this repository into Vercel as a new project and leave **Root Directory**
 | **Languages** | JavaScript, HTML, CSS, SQL |
 | **Tools** | Node.js 24, Express 5, Anthropic SDK (Claude API), Neon Postgres (pg), Vercel Functions, Multer uploads, Claude vision (image and PDF input), Claude structured outputs, CSV export |
 | **Architecture** | Upload a photo or PDF (Multer) → file type check → Claude reads the image or PDF → fields returned against a JSON schema → totals and line items checked in code → editable table, CSV export, Neon Postgres |
+
+## Checks
+
+- `npm run lint` and `npm run format:check`: ESLint and Prettier
+- `npm test`: unit tests, plus the end-to-end smoke test when `TEST_DATABASE_URL` points at an empty Postgres database (CI runs it on Postgres 16)
