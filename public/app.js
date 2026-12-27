@@ -1,3 +1,9 @@
+/**
+ * Looks up an element by id. Returns `any` on purpose: the page uses many kinds of element
+ * (inputs, buttons, panels), each checked where it is used.
+ * @param {string} id
+ * @returns {any}
+ */
 const $ = (id) => document.getElementById(id);
 const esc = (s) =>
   String(s ?? '').replace(
@@ -5,7 +11,7 @@ const esc = (s) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
   );
 const ago = (iso) => {
-  const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
   return m < 1
     ? 'just now'
     : m < 60
@@ -84,7 +90,7 @@ function showError(msg) {
 function setBusy(on) {
   busy = on;
   drop.classList.toggle('busy', on);
-  document.querySelectorAll('.sample button').forEach((b) => {
+  document.querySelectorAll('.sample button').forEach((/** @type {HTMLButtonElement} */ b) => {
     b.disabled = on;
   });
 }
@@ -202,7 +208,9 @@ function render() {
       <button class="btn small secondary" id="del">Delete</button>
     </div>
     ${current.preview ? `<details class="preview" open><summary>Original document</summary>${current.preview.pdf ? `<iframe src="${esc(current.preview.url)}" title="Original document"></iframe>` : `<img src="${esc(current.preview.url)}" alt="Uploaded receipt" />`}</details>` : ''}`;
-  document.querySelectorAll('.docs li').forEach((li) => li.classList.toggle('active', li.dataset.id === current.id));
+  document
+    .querySelectorAll('.docs li')
+    .forEach((/** @type {HTMLElement} */ li) => li.classList.toggle('active', li.dataset.id === current.id));
 }
 const rowHtml = (li) => `<tr>
   <td><input data-c="description" value="${esc(li.description)}" aria-label="Description" /></td>
@@ -213,16 +221,16 @@ const rowHtml = (li) => `<tr>
 
 function collect() {
   const data = { vendor: {}, line_items: [] };
-  document.querySelectorAll('[data-k]').forEach((el) => {
+  document.querySelectorAll('[data-k]').forEach((/** @type {HTMLInputElement} */ el) => {
     const [a, b] = el.dataset.k.split('.');
     if (b) data[a] = { ...data[a], [b]: el.value };
     else data[a] = el.value;
   });
-  document.querySelectorAll('[data-t]').forEach((el) => {
+  document.querySelectorAll('[data-t]').forEach((/** @type {HTMLInputElement} */ el) => {
     data[el.dataset.t] = numOrNull(el.value);
   });
   document.querySelectorAll('#items tr').forEach((tr) => {
-    const v = (c) => tr.querySelector(`[data-c="${c}"]`).value;
+    const v = (c) => /** @type {HTMLInputElement} */ (tr.querySelector(`[data-c="${c}"]`)).value;
     if (!v('description').trim() && numOrNull(v('amount')) === null) return;
     data.line_items.push({
       description: v('description'),
@@ -290,8 +298,8 @@ $('result').addEventListener('click', async (e) => {
   }
 });
 $('result').addEventListener('input', (e) => {
-  if (e.target.dataset.t === 'total' && current)
-    $('grand').textContent = fmt(numOrNull(e.target.value), current.data.currency);
+  if (/** @type {HTMLElement} */ (e.target).dataset.t === 'total' && current)
+    $('grand').textContent = fmt(numOrNull(/** @type {HTMLInputElement} */ (e.target).value), current.data.currency);
 });
 
 // ---------- History ----------
@@ -310,7 +318,7 @@ async function loadDocs() {
   } catch {}
 }
 $('docs').addEventListener('click', async (e) => {
-  const li = e.target.closest('li[data-id]');
+  const li = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('li[data-id]'));
   if (!li || busy) return;
   try {
     current = (await api(`/api/documents/${encodeURIComponent(li.dataset.id)}`)).document;
@@ -330,7 +338,7 @@ $('docs').addEventListener('click', async (e) => {
       )
       .join('');
     $('samples').addEventListener('click', (e) => {
-      const id = e.target.dataset?.s;
+      const id = /** @type {HTMLElement} */ (e.target).dataset?.s;
       if (id) runSample(id);
     });
   } catch {}
