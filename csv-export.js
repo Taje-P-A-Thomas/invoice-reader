@@ -1,6 +1,7 @@
 // CSV export for the invoice reader: one row per document (summary) or one row per line item,
 // with a byte-order mark so Excel reads the UTF-8 text correctly.
 // ---------- CSV ----------
+/** One CSV cell, quoted when needed. @param {unknown} v */
 const cell = (v) => {
   if (v === null || v === undefined) return '';
   if (typeof v === 'number') return String(v);
@@ -9,8 +10,10 @@ const cell = (v) => {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
+/** @param {unknown[][]} rows */
 const toCsv = (rows) => `﻿${rows.map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`;
 
+/** One row per document. @param {SavedDocument[]} docs */
 function summaryRows(docs) {
   return [
     [
@@ -58,6 +61,7 @@ function summaryRows(docs) {
   ];
 }
 
+/** One row per line item. @param {SavedDocument[]} docs */
 function itemRows(docs) {
   return [
     [
@@ -91,6 +95,7 @@ function itemRows(docs) {
   ];
 }
 
+/** @param {ApiResponse} res @param {string} name @param {unknown[][]} rows */
 function sendCsv(res, name, rows) {
   res.set('content-type', 'text/csv; charset=utf-8');
   res.set('content-disposition', `attachment; filename="${name}"`);

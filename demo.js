@@ -116,6 +116,7 @@ const FUEL = {
   notes: 'The pump price already includes fuel taxes, so GCT is charged on the washer fluid only.',
 };
 
+/** @type {<T>(o: T) => T} */
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
 // Seed records for the "Processed" list, in the app's document shape (the server adds the checks).
@@ -150,12 +151,19 @@ const SEED_DOCS = [
 ].map((d) => ({ ...d, data: clone(d.data) }));
 
 // ---------- Reading text out of a PDF (good enough for simple text PDFs) ----------
+/** @type {Record<string, string>} */
+const PDF_ESCAPES = { n: '\n', r: '', t: ' ', b: '', f: '', '(': '(', ')': ')', '\\': '\\' };
+/** @param {string} s */
 function unescapePdf(s) {
-  return s.replace(/\\([nrtbf()\\]|[0-7]{1,3})/g, (m, c) => {
+  return s.replace(/\\([nrtbf()\\]|[0-7]{1,3})/g, (_m, /** @type {string} */ c) => {
     if (/^[0-7]/.test(c)) return String.fromCharCode(parseInt(c, 8));
-    return { n: '\n', r: '', t: ' ', b: '', f: '', '(': '(', ')': ')', '\\': '\\' }[c];
+    return PDF_ESCAPES[c];
   });
 }
+/**
+ * @param {string} content
+ * @returns {string[]}
+ */
 function textFromContent(content) {
   const out = [];
   let line = '';
@@ -181,6 +189,7 @@ function textFromContent(content) {
   if (line) out.push(line);
   return out;
 }
+/** @param {Buffer} buffer */
 function pdfText(buffer) {
   const raw = buffer.toString('latin1');
   const lines = [];
@@ -207,10 +216,14 @@ function pdfText(buffer) {
 }
 
 // ---------- Simple rules for other text documents ----------
+/** @param {string | number} s */
 const amt = (s) => Number(String(s).replace(/,/g, ''));
 const MONEY = '(\\d{1,3}(?:,\\d{3})+(?:\\.\\d{2})?|\\d+\\.\\d{2})';
+/** @type {Record<string, number>} */
 const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+/** @param {string | number} n */
 const pad = (n) => String(n).padStart(2, '0');
+/** @param {string} s */
 function parseDate(s) {
   let m = s.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/);
   if (m) return `${m[1]}-${m[2]}-${m[3]}`;
@@ -222,14 +235,16 @@ function parseDate(s) {
   if (m && Number(m[2]) <= 12 && Number(m[1]) <= 31) return `${m[3]}-${pad(m[2])}-${pad(m[1])}`;
   return '';
 }
+/** @param {string} line */
 function lastMoney(line) {
   const all = [...line.matchAll(new RegExp(MONEY, 'g'))];
   return all.length ? amt(all[all.length - 1][1]) : null;
 }
 
+/** @param {string[]} lines */
 function scanText(lines) {
   const text = lines.join('\n');
-  const find = (re) => {
+  const find = (/** @type {RegExp} */ re) => {
     for (const l of lines)
       if (re.test(l)) {
         const v = lastMoney(l);
@@ -237,7 +252,7 @@ function scanText(lines) {
       }
     return null;
   };
-  const findLast = (re) => {
+  const findLast = (/** @type {RegExp} */ re) => {
     let v = null;
     for (const l of lines)
       if (re.test(l)) {
@@ -279,7 +294,7 @@ function scanText(lines) {
     /\b(?:invoice|receipt|inv|bill|ref)\b[^\n]{0,14}?(?:no\.?|number|#)\s*[:#]?\s*([A-Z0-9][A-Z0-9-]{2,})/i,
   );
   const issueLine = lines.find((l) => /date/i.test(l) && parseDate(l)) || lines.find((l) => parseDate(l)) || '';
-  const dueAt = (l) => l.slice(l.search(/\bdue\b/i));
+  const dueAt = (/** @type {string} */ l) => l.slice(l.search(/\bdue\b/i));
   const dueLine = lines.find((l) => /\bdue\b/i.test(l) && parseDate(dueAt(l)));
   const phone = (text.match(/\(?\d{3}\)?[ -]\d{3}-\d{4}/) || [''])[0];
   const email = (text.match(/[\w.+-]+@[\w-]+\.[\w.-]+/) || [''])[0];
@@ -316,7 +331,7 @@ function scanText(lines) {
                 : /hardware|suppl|stationery|office/.test(lower)
                   ? 'supplies'
                   : 'other';
-  const discount = discountLine ? Math.abs(lastMoney(discountLine)) : null;
+  const discount = discountLine ? Math.abs(Number(lastMoney(discountLine))) : null;
   const tax = taxLine ? lastMoney(taxLine) : null;
   const label = taxLine
     ? (taxLine.match(/\b(GCT|VAT|tax|HST|GST)\b(?:\s*\(?\d+(?:\.\d+)?\s?%\)?)?/i) || [''])[0].trim()
@@ -362,6 +377,7 @@ function scanText(lines) {
 }
 
 // A clearly labelled stand-in when the demo can't read the file at all (photos, scans).
+/** @param {string} kind */
 function genericSample(kind) {
   return {
     document_type: 'receipt',
@@ -398,14 +414,20 @@ function genericSample(kind) {
   };
 }
 
+/**
+ * @param {ClaudeRequest} body
+ * @returns {SampleOutput}
+ */
 function respond(body) {
   const content = body.messages?.[0]?.content;
   const block = Array.isArray(content) ? content.find((b) => b && (b.type === 'document' || b.type === 'image')) : null;
   if (!block) return { json: genericSample('file') };
   if (block.type === 'image') return { json: genericSample('photo') };
+  /** @type {string[]} */
   let lines = [];
   try {
-    lines = pdfText(Buffer.from(block.source?.data || '', 'base64'));
+    const pdf = /** @type {{ source?: { data?: string } }} */ (block);
+    lines = pdfText(Buffer.from(pdf.source?.data || '', 'base64'));
   } catch {
     lines = [];
   }

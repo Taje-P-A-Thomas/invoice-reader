@@ -19,12 +19,15 @@ const { DOC_TYPES, CATEGORIES, SYSTEM, extractTool } = require('./extraction-sch
 const APP_ID = 'invoice-reader';
 const PORT = process.env.PORT || 3008;
 // Documents visitors read clear at midnight (Jamaica time); the sample documents stay.
-const db = createStore('invoices', { documents: [], seeded: false }, { daily: ['documents'] });
+const db = createStore('invoices', /** @type {InvoiceStoreData} */ ({ documents: [], seeded: false }), {
+  daily: ['documents'],
+});
 const MAX_FILE_MB = 4; // Vercel accepts request bodies up to 4.5 MB
 const MAX_IMAGE_MB = 5; // Claude's limit per image
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_FILE_MB * 1024 * 1024, files: 1 } });
 
 // ---------- Helpers ----------
+/** The file's type from its first bytes, or null. @param {Buffer} buffer */
 function sniff(buffer) {
   const head = buffer.subarray(0, 16);
   if (head.subarray(0, 5).toString('latin1') === '%PDF-') return 'application/pdf';
@@ -42,17 +45,33 @@ function sniff(buffer) {
     return 'image/heic';
   return null;
 }
+/** A number rounded to cents, or null. @param {unknown} v @returns {number | null} */
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 100) / 100 : null);
+/** Equal to within half a percent (at least 1). @param {number} a @param {number} b */
 const close = (a, b) => Math.abs(a - b) <= Math.max(1, Math.abs(b) * 0.005);
 
+/**
+ * A document's data as Claude (or the edit form) sent it: any field may be missing or of the wrong type.
+ * @typedef {{ [field: string]: unknown, vendor?: { [field: string]: unknown },
+ *   customer?: { [field: string]: unknown } }} RawInvoice
+ */
+
+/**
+ * The data trimmed to size, with numbers rounded, dates checked and unknown values set to defaults.
+ * @param {RawInvoice} d
+ * @returns {InvoiceData}
+ */
 function clean(d) {
+  /** @param {unknown} v @param {number} [n] */
   const s = (v, n = 300) =>
     String(v ?? '')
       .trim()
       .slice(0, n);
+  /** @param {unknown} v */
   const date = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(s(v)) ? s(v) : '');
   return {
-    document_type: DOC_TYPES.includes(d.document_type) ? d.document_type : 'other',
+    document_type:
+      typeof d.document_type === 'string' && DOC_TYPES.includes(d.document_type) ? d.document_type : 'other',
     vendor: {
       name: s(d.vendor?.name, 160),
       address: s(d.vendor?.address),
@@ -72,7 +91,7 @@ function clean(d) {
       amount: num(li.amount),
     })),
     subtotal: num(d.subtotal),
-    discount: num(d.discount) === null ? null : Math.abs(num(d.discount)),
+    discount: num(d.discount) === null ? null : Math.abs(/** @type {number} */ (num(d.discount))),
     tax: num(d.tax),
     tax_label: s(d.tax_label, 60),
     shipping: num(d.shipping),
@@ -80,15 +99,21 @@ function clean(d) {
     total: num(d.total),
     amount_paid: num(d.amount_paid),
     payment_method: s(d.payment_method, 80).replace(/\b(\d{4})[\d\s-]{8,}(\d{4})\b/g, '**** $2'),
-    category: CATEGORIES.includes(d.category) ? d.category : 'other',
-    confidence: ['high', 'medium', 'low'].includes(d.confidence) ? d.confidence : 'medium',
+    category: typeof d.category === 'string' && CATEGORIES.includes(d.category) ? d.category : 'other',
+    confidence:
+      typeof d.confidence === 'string' && ['high', 'medium', 'low'].includes(d.confidence) ? d.confidence : 'medium',
     unreadable: (Array.isArray(d.unreadable) ? d.unreadable : []).map((x) => s(x, 80)).slice(0, 20),
     notes: s(d.notes, 600),
   };
 }
 
-/** Arithmetic checks a bookkeeper would do by hand. */
+/**
+ * Arithmetic checks a bookkeeper would do by hand.
+ * @param {InvoiceData} d
+ * @returns {MathCheck[]}
+ */
 function checks(d) {
+  /** @type {MathCheck[]} */
   const out = [];
   const items = d.line_items.filter((li) => li.amount !== null);
   d.line_items.forEach((li, i) => {
@@ -104,7 +129,8 @@ function checks(d) {
       });
     }
   });
-  const lineSum = num(items.reduce((s, li) => s + li.amount, 0));
+  // items holds only the lines with an amount, and a sum of numbers is a number.
+  const lineSum = /** @type {number} */ (num(items.reduce((s, li) => s + /** @type {number} */ (li.amount), 0)));
   if (items.length && d.subtotal !== null) {
     out.push(
       close(lineSum, d.subtotal)
@@ -114,7 +140,9 @@ function checks(d) {
   }
   const base = d.subtotal ?? (items.length ? lineSum : null);
   if (base !== null && d.total !== null) {
-    const expected = num(base - (d.discount || 0) + (d.tax || 0) + (d.shipping || 0) + (d.tip || 0));
+    const expected = /** @type {number} */ (
+      num(base - (d.discount || 0) + (d.tax || 0) + (d.shipping || 0) + (d.tip || 0))
+    );
     out.push(
       close(expected, d.total)
         ? { ok: true, label: 'Subtotal, discount and tax add up to the total' }
@@ -134,7 +162,9 @@ function checks(d) {
 // The same document never piles up twice in "Processed": an identical file returns the saved copy
 // (no second read, so no extra AI cost), and a different file of the same document (same vendor,
 // number, date and total, e.g. a re-scan) replaces the older row.
+/** @param {InvoiceData} a @param {InvoiceData} b */
 const sameDoc = (a, b) => {
+  /** @param {InvoiceData} d */
   const key = (d) =>
     [d.vendor?.name, d.document_number, d.issue_date, d.total]
       .map((v) =>
@@ -145,6 +175,7 @@ const sameDoc = (a, b) => {
       .join('|');
   return Boolean(a.vendor?.name) && key(a) === key(b);
 };
+/** @param {SavedDocument} doc */
 function moveToTop(doc) {
   const list = db.data.documents;
   const i = list.indexOf(doc);
@@ -154,6 +185,12 @@ function moveToTop(doc) {
   }
 }
 
+/**
+ * Read a document with Claude (or return the saved copy of the same file).
+ * @param {Buffer} buffer
+ * @param {string} fileName
+ * @returns {Promise<SavedDocument>}
+ */
 async function extract(buffer, fileName) {
   const hash = crypto.createHash('sha256').update(buffer).digest('hex');
   const seen = db.data.documents.find((d) => d.hash === hash);
@@ -178,16 +215,29 @@ async function extract(buffer, fileName) {
       status: 413,
     });
   }
-  const source = { type: 'base64', media_type: type, data: buffer.toString('base64') };
-  const block = type === 'application/pdf' ? { type: 'document', source } : { type: 'image', source };
+  const data64 = buffer.toString('base64');
+  /** @type {ClaudeContentBlockParam} */
+  const block =
+    type === 'application/pdf'
+      ? { type: 'document', source: { type: 'base64', media_type: type, data: data64 } }
+      : {
+          type: 'image',
+          source: {
+            type: 'base64',
+            media_type: /** @type {'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'} */ (type),
+            data: data64,
+          },
+        };
   const started = Date.now();
-  const { data } = await structured({
+  const answer = await structured({
     system: SYSTEM,
     messages: [{ role: 'user', content: [block, { type: 'text', text: 'Read this document and return its data.' }] }],
     tool: extractTool,
     maxTokens: 8000,
   });
-  const fields = clean(data);
+  // Structured outputs return a JSON object (matching extractTool.input_schema).
+  const fields = clean(/** @type {RawInvoice} */ (answer.data));
+  /** @type {SavedDocument} */
   const doc = {
     id: crypto.randomBytes(5).toString('hex'),
     fileName: String(fileName || 'document')
@@ -199,6 +249,7 @@ async function extract(buffer, fileName) {
     seconds: Math.round((Date.now() - started) / 100) / 10,
     data: fields,
     hash,
+    checks: [],
   };
   doc.checks = checks(fields);
   const before = db.data.documents.length;
@@ -295,8 +346,10 @@ app.use('/api/documents', (req, res, next) => {
   next();
 });
 
+/** @param {string} id */
 const find = (id) => db.data.documents.find((d) => d.id === id);
 // A sample a visitor removes stays hidden for 12 hours instead of coming straight back.
+/** @param {SavedDocument} d */
 const shown = (d) => !(d.hiddenUntil && Date.parse(d.hiddenUntil) > Date.now());
 app.get('/api/documents', (req, res) =>
   res.json({

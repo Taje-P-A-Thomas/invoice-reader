@@ -10,9 +10,12 @@ test('exports its Express app and does not listen when VERCEL is set', () => {
 });
 
 describe('Invoice reader', { skip: SKIP }, () => {
+  /** @type {Awaited<ReturnType<typeof setup>>} */
   let h;
+  /** @type {number} */
   let P;
-  let docId;
+  /** @type {string} */
+  let docId = '';
   before(async () => {
     h = await setup();
     ({ port: P } = await h.startApp());
@@ -46,10 +49,10 @@ describe('Invoice reader', { skip: SKIP }, () => {
     docId = r.data.document.id;
     assert.equal(r.data.document.data.total, 28.75);
     assert.ok(
-      r.data.document.checks.every((c) => c.level !== 'bad'),
+      r.data.document.checks.every((/** @type {MathCheck} */ c) => c.ok),
       JSON.stringify(r.data.document.checks),
     );
-    const sent = h.mock.calls.at(-1).body;
+    const sent = h.mock.lastCall().body;
     assert.equal(sent.messages[0].content[0].type, 'document');
     assert.ok(sent.output_config);
   });
@@ -58,7 +61,7 @@ describe('Invoice reader', { skip: SKIP }, () => {
     const fd = new FormData();
     fd.append('file', new Blob([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0])], { type: 'image/png' }), 'r.png');
     assert.equal((await req(P, '/api/extract', { method: 'POST', form: fd })).status, 200);
-    assert.equal(h.mock.calls.at(-1).body.messages[0].content[0].type, 'image');
+    assert.equal(h.mock.lastCall().body.messages[0].content[0].type, 'image');
     const bad = new FormData();
     bad.append('file', new Blob(['hello']), 'x.txt');
     assert.equal((await req(P, '/api/extract', { method: 'POST', form: bad })).status, 415);
@@ -66,9 +69,9 @@ describe('Invoice reader', { skip: SKIP }, () => {
     assert.equal(csv.status, 200);
     assert.match(csv.data, /Paint/);
     const one = await req(P, `/api/documents/${docId}.csv`);
-    assert.match(one.headers.get('content-disposition'), /attachment/);
+    assert.match(String(one.headers.get('content-disposition')), /attachment/);
     const edited = await req(P, `/api/documents/${docId}`, { method: 'PUT', body: { data: { total: 99 } } });
-    assert.ok(edited.data.document.checks.some((c) => c.level !== 'ok'));
+    assert.ok(edited.data.document.checks.some((/** @type {MathCheck} */ c) => !c.ok));
   });
 
   test('the same invoice twice never makes a duplicate', async () => {
@@ -77,7 +80,7 @@ describe('Invoice reader', { skip: SKIP }, () => {
     assert.equal(a.data.document.duplicate, true);
     assert.equal(h.mock.calls.length, before);
     const docs = (await req(P, '/api/documents')).data.documents;
-    assert.equal(new Set(docs.map((d) => d.id)).size, docs.length);
+    assert.equal(new Set(docs.map((/** @type {{ id: string }} */ d) => d.id)).size, docs.length);
   });
 
   test('reports read documents to the dashboard (shared database)', async () => {

@@ -16,10 +16,13 @@ const CATEGORIES = [
   'other',
 ];
 
+/** @param {string} description */
 const money = (description) => ({ anyOf: [{ type: 'number' }, { type: 'null' }], description });
 
+/** @param {string} description */
 const text = (description) => ({ type: 'string', description });
 
+/** @type {StructuredTool} */
 const extractTool = {
   name: 'document_data',
   description: 'The data read from the invoice or receipt.',
