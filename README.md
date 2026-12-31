@@ -10,7 +10,16 @@ Part of Tajé Thomas's AI portfolio. Powered by Claude.
 **Portfolio pillar:** AI & Software Systems  
 **More of my work:** [all projects](https://github.com/Taje-P-A-Thomas?tab=repositories)
 
-![Screenshot](docs/screenshot.jpg)
+## Screenshots
+
+![Sample documents and everything read so far](docs/screenshots/home.jpg)
+_Sample documents and everything read so far._
+
+![A supplier invoice read into an editable table, with the maths checked](docs/screenshots/invoice.jpg)
+_A supplier invoice read into an editable table, with the maths checked._
+
+![The account panel for the shared demo account](docs/screenshots/account.jpg)
+_The account panel for the shared demo account._
 
 ## How it works
 
