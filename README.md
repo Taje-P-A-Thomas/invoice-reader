@@ -4,7 +4,7 @@
 
 Upload a PDF invoice or a photo of a receipt. Claude reads it and returns the vendor, invoice number, dates, currency, every line item, subtotal, discount, tax and total. The page shows it as an editable table, checks the maths, keeps a history and exports to CSV for a spreadsheet or accounting software.
 
-Part of Tajé Thomas's AI portfolio. Powered by Claude.
+Part of Tajé Thomas's AI portfolio. Designed and Developed by Tajé Pierre André Thomas. Powered by Claude.
 
 **Live demo:** https://taje-invoice-reader.vercel.app  
 **Portfolio pillar:** AI & Software Systems  

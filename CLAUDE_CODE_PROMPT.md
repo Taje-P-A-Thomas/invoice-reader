@@ -12,7 +12,7 @@ Build a Node 20+ Express app that reads invoices and receipts for a small-busine
 - CSV export: one row per document, or one row per line item, with a UTF-8 BOM and protection against spreadsheet formula injection.
 - Two fictional sample documents built as PDFs in code, served at /api/samples/:id.pdf and readable with POST /api/extract-sample.
 - Use @anthropic-ai/sdk with ANTHROPIC_API_KEY and CLAUDE_MODEL. Report document_extracted to the dashboard. Rate limit, GET /health.
-- Footer: "Built by Tajé Thomas · AI automation portfolio".
+- Footer: "Designed and Developed by Tajé Pierre André Thomas · AI automation portfolio".
 
 Project conventions:
 - No frontend framework or build step. Static files are served from /public.
